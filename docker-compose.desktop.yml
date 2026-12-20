@@ -35,8 +35,18 @@ services:
     # Overrides the base artex bind mounts by container path: these three named
     # volumes replace ./data, ./keys and ./skills. pgdata and everything else are
     # inherited from the base file unchanged.
+    #
+    # Exception: the per-task tree ./data/tasks stays a host bind nested under the
+    # /app/data volume. The runner and the per-task workers bind-mount the host
+    # ./data/tasks tree (see docker-compose.yml), so the panel's /app/data/tasks
+    # MUST be that same host directory: otherwise per-intent dirs i<N> are created
+    # in the volume while workers look for /workspace/i<N> under the host bind and
+    # their Bash sandbox fails with "chdir to cwd /workspace/i<N> failed".
+    # The isolation self-test only checks /app/data itself, which remains a volume,
+    # so agent isolation stays enabled.
     volumes:
       - data:/app/data
+      - ./data/tasks:/app/data/tasks
       - keys:/app/keys
       - skills:/app/skills
 

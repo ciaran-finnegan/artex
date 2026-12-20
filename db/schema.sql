@@ -1683,3 +1683,37 @@ CREATE TABLE IF NOT EXISTS coverage_frontier (
     UNIQUE (task_id, surface, risk_area, actor)
 );
 CREATE INDEX IF NOT EXISTS idx_coverage_frontier_task_state ON coverage_frontier(task_id, state, risk_area, surface);
+
+-- BEGIN LOCAL OVERSIGHT
+-- Applies only when a future build opens its database. Keep existing history
+-- intact. Reject unsafe new jobs, policy changes and non-human approvals.
+CREATE OR REPLACE FUNCTION local_check_task_policy() RETURNS trigger
+LANGUAGE plpgsql AS $policy$
+BEGIN
+    IF NEW.turbo OR NOT NEW.target_gate OR NEW.target_gate_opt_out THEN
+        RAISE EXCEPTION 'Local policy requires manual target approvals and prohibits Turbo'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.timeout_seconds NOT BETWEEN 1 AND 3600 OR
+        (NEW.deadline_at IS NOT NULL AND NEW.deadline_at > NEW.created_at + interval '1 hour') THEN
+        RAISE EXCEPTION 'Local policy requires a positive task time limit of at most one hour'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END
+$policy$;
+DROP TRIGGER IF EXISTS local_check_task_policy ON tasks;
+CREATE TRIGGER local_check_task_policy
+    BEFORE INSERT OR UPDATE OF turbo, target_gate, target_gate_opt_out, timeout_seconds, deadline_at
+    ON tasks FOR EACH ROW EXECUTE FUNCTION local_check_task_policy();
+DO $policy$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid='intercept_pending'::regclass
+                     AND conname='local_manual_approval') THEN
+        ALTER TABLE intercept_pending ADD CONSTRAINT local_manual_approval
+            CHECK (task_id IS NULL OR status <> 'allowed' OR decided_by = 'human') NOT VALID;
+    END IF;
+END
+$policy$;
+-- END LOCAL OVERSIGHT

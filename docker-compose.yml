@@ -9,6 +9,8 @@ x-logging: &default-logging
 
 services:
   postgres:
+    labels:
+      com.riskscope.oversight: "future-v1"
     image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-artex}
@@ -28,9 +30,11 @@ services:
       timeout: 3s
       retries: 10
     logging: *default-logging
-    restart: unless-stopped
+    restart: "no"
 
   artex:
+    labels:
+      com.riskscope.oversight: "future-v1"
     # Built from this checkout. The previous reference was a third-party
     # namespace whose repository is gone: whoever controls that name could
     # publish the tag this file would pull.
@@ -91,6 +95,9 @@ services:
       # Agent execution runs in disposable per-task worker containers. The
       # runner is part of this compose file; its token must be set in .env.
       ARTEX_SANDBOX: ${ARTEX_SANDBOX:-required}
+      # Local test override: the per-host mutation-lease guard is off so the
+      # concurrent workers on the same local app are not serialized/blocked.
+      ARTEX_STATEFUL_GUARD: ${ARTEX_STATEFUL_GUARD:-off}
       # Opt-in tmux-backed interactive PTY sessions inside worker containers (off by default).
       # Note: container isolation, egress proxy, and target gate remain active, but Bash-only
       # argv rules and the built-in "Pipe into a shell" rule do not inspect shell_send input.
@@ -111,9 +118,11 @@ services:
       # skill changes require no image rebuild — the container reads the host copy.
       - ./skills:/app/skills
     logging: *default-logging
-    restart: unless-stopped
+    restart: "no"
 
   artex-runner:
+    labels:
+      com.riskscope.oversight: "future-v1"
     build:
       context: .
       dockerfile: Dockerfile.runner
@@ -145,7 +154,7 @@ services:
       timeout: 3s
       retries: 10
     logging: *default-logging
-    restart: unless-stopped
+    restart: "no"
 
   artex-worker:
     build:
